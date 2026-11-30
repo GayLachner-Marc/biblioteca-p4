@@ -10,11 +10,18 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.savedrequest.CookieRequestCache;
 
 /**
  * Configuración de Spring Security.
  * <ul>
  *   <li>Login por formulario propio en /login (usuario = email).</li>
+ *   <li>Sin HttpSession: la sesión es un JWT en cookie HttpOnly ({@link JwtService}).</li>
  *   <li>Cualquier usuario autenticado puede consultar los listados.</li>
  *   <li>Solo ADMIN puede crear, editar, borrar o devolver (formularios y cualquier POST).</li>
  * </ul>
@@ -25,7 +32,13 @@ public class SecurityConfig {
 
     @Bean
     @Order(2)
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService) throws Exception {
+        CookieRequestCache requestCache = new CookieRequestCache();
+        SavedRequestAwareAuthenticationSuccessHandler redireccion = new SavedRequestAwareAuthenticationSuccessHandler();
+        redireccion.setRequestCache(requestCache);
+        // Token CSRF cargado en cada petición: si se difiere, la cookie puede no llegar si la vista ya se ha enviado
+        XorCsrfTokenRequestAttributeHandler csrfHandler = new XorCsrfTokenRequestAttributeHandler();
+        csrfHandler.setCsrfRequestAttributeName(null);
         http
                 .securityMatcher("/**")
                 .authorizeHttpRequests(auth -> auth
@@ -44,18 +57,26 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/*/nuevo", "/*/*/editar").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .requestCache(cache -> cache.requestCache(requestCache))
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(new CookieCsrfTokenRepository())
+                        .csrfTokenRequestHandler(csrfHandler))
+                .addFilterBefore(new JwtCookieFilter(jwtService), UsernamePasswordAuthenticationFilter.class)
                 .formLogin(form -> form
                         .loginPage("/login")
                         .usernameParameter("email")
                         .passwordParameter("password")
-                        .defaultSuccessUrl("/", false)
+                        .successHandler((request, response, auth) -> {
+                            response.addHeader(HttpHeaders.SET_COOKIE, jwtService.cookie(auth).toString());
+                            redireccion.onAuthenticationSuccess(request, response, auth);
+                        })
                         .failureUrl("/login?error")
                         .permitAll())
                 .logout(logout -> logout
                         .logoutUrl("/logout")
                         .logoutSuccessUrl("/login?logout")
-                        .invalidateHttpSession(true)
-                        .deleteCookies("JSESSIONID")
+                        .deleteCookies(JwtService.COOKIE)
                         .permitAll());
         return http.build();
     }

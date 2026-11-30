@@ -49,7 +49,9 @@ com.serverside.appbackendp1
 - Todas las páginas requieren iniciar sesión en `/login` (usuario = email). Contraseñas cifradas con BCrypt.
 - **USER**: puede consultar los listados. **ADMIN**: además puede crear, editar, borrar y marcar préstamos como devueltos (también se ocultan esos botones a quien no es ADMIN).
 - El formulario de usuarios incluye la contraseña; los nuevos usuarios reciben el rol USER. Al editar, dejar la contraseña en blanco la mantiene.
-- Protección CSRF activa (Thymeleaf añade el token en los formularios con `th:action`). Cierre de sesión con el botón *Salir* (POST `/logout`).
+- Sesión sin estado (sin `HttpSession`): al iniciar sesión se firma un JWT (HS256, 1 h, email + roles) que se guarda en la cookie `BIBLIOTECA_JWT` (HttpOnly, SameSite=Lax). Token caducado o manipulado = no autenticado (vuelve a `/login`).
+- Secreto obligatorio en la variable `JWT_SECRET` (al menos 32 bytes; la app no arranca sin él), p. ej. `export JWT_SECRET=$(openssl rand -base64 48)`. En producción con HTTPS, `JWT_COOKIE_SECURE=true`.
+- Protección CSRF activa con token en cookie (Thymeleaf añade el token en los formularios con `th:action`). Cierre de sesión con el botón *Salir* (POST `/logout`), que borra la cookie.
 
 Usuarios de ejemplo (`db/init.sql`), contraseña `Biblioteca2026` para todos:
 
@@ -66,7 +68,8 @@ Usuarios de ejemplo (`db/init.sql`), contraseña `Biblioteca2026` para todos:
 ### Con Docker Compose (recomendado)
 
 ```bash
-# Construir e iniciar los contenedores
+# Construir e iniciar los contenedores (JWT_SECRET es obligatorio)
+export JWT_SECRET=$(openssl rand -base64 48)
 docker compose up -d --build
 
 # Acceder a la aplicación
@@ -89,7 +92,7 @@ Asegúrate de tener MariaDB ejecutándose en `localhost:3306` con:
 
 Luego:
 ```bash
-./mvnw spring-boot:run
+JWT_SECRET=$(openssl rand -base64 48) ./mvnw spring-boot:run
 ```
 
 ## Ejecutar Tests
