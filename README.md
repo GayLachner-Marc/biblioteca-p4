@@ -95,6 +95,26 @@ Luego:
 JWT_SECRET=$(openssl rand -base64 48) ./mvnw spring-boot:run
 ```
 
+## API REST
+
+| Método y ruta | Acceso | Devuelve |
+|---|---|---|
+| `GET /api/libros`, `GET /api/autores` | público | lista JSON |
+| `POST /api/auth/login` | público | `{"token": "<JWT>", "tipo": "Bearer", "expiraEn": 3600}` (401 si las credenciales no son válidas) |
+| `GET /api/prestamos`, `GET /api/usuarios`, `GET /api/roles` | `Authorization: Bearer <token>` | lista JSON (sin contraseñas); sin token o con token no válido, 401 JSON |
+
+Obtener un token y usarlo:
+```bash
+TOKEN=$(curl -s -H 'Content-Type: application/json' \
+  -d '{"email":"andrea.valero@example.com","password":"Biblioteca2026"}' \
+  http://localhost:8080/api/auth/login | sed 's/.*"token":"\([^"]*\)".*/\1/')
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/usuarios
+```
+
+- **Swagger UI**: http://localhost:8080/swagger-ui.html (OpenAPI en `/v3/api-docs`). Pulsa *Authorize* y pega el token para probar los endpoints protegidos.
+- **Postman**: importa `docs/postman/biblioteca-api.postman_collection.json` y el entorno `docs/postman/biblioteca-local.postman_environment.json` (ajusta `baseUrl`). Ejecuta la colección en orden: el login guarda el JWT en la variable `{{token}}`. Desde terminal:
+  `docker run --rm --network host -v "$(pwd)/docs/postman":/etc/newman postman/newman run biblioteca-api.postman_collection.json -e biblioteca-local.postman_environment.json`
+
 ## Ejecutar Tests
 
 Los tests utilizan **H2 en memoria** con el perfil `test` (definido en `src/test/resources/application-test.properties`).
