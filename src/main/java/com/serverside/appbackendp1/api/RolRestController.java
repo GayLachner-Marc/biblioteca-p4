@@ -23,7 +23,7 @@ public class RolRestController {
     }
 
     @GetMapping
-    @Operation(summary = "Lista los roles (requiere token)")
+    @Operation(summary = "Lista los roles (solo ADMIN)")
     public List<RolDTO> listar() {
         return rolRepository.findAll()
                 .stream()
