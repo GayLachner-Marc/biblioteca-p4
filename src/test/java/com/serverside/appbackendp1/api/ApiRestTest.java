@@ -9,6 +9,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +32,9 @@ class ApiRestTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private JwtService jwtService;
 
     @Test
     void losEndpointsPublicosDevuelvenJsonSinToken() throws Exception {
@@ -71,10 +76,26 @@ class ApiRestTest {
     }
 
     @Test
-    void conTokenLosProtegidosDevuelvenJsonSinContrasenas() throws Exception {
+    void unUsuarioVePrestamosPeroNoUsuariosNiRoles() throws Exception {
         crearUsuario("api.token@example.com");
         String token = JsonPath.read(mockMvc.perform(login("api.token@example.com", "Secreta123"))
                 .andReturn().getResponse().getContentAsString(), "$.token");
+
+        mockMvc.perform(get("/api/prestamos").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray());
+        for (String ruta : new String[]{"/api/usuarios", "/api/roles"}) {
+            mockMvc.perform(get(ruta).header("Authorization", "Bearer " + token))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error").exists());
+        }
+    }
+
+    @Test
+    void unAdminVeTodosLosProtegidosSinContrasenas() throws Exception {
+        crearUsuario("api.listado@example.com");
+        String token = jwtService.token(UsernamePasswordAuthenticationToken.authenticated(
+                "admin@example.com", null, AuthorityUtils.createAuthorityList("ROLE_ADMIN", "ROLE_USER")));
 
         for (String ruta : PROTEGIDOS) {
             mockMvc.perform(get(ruta).header("Authorization", "Bearer " + token))
@@ -83,7 +104,7 @@ class ApiRestTest {
                     .andExpect(content().string(not(containsStringIgnoringCase("password"))));
         }
         mockMvc.perform(get("/api/usuarios").header("Authorization", "Bearer " + token))
-                .andExpect(jsonPath("$[*].email", hasItem("api.token@example.com")));
+                .andExpect(jsonPath("$[*].email", hasItem("api.listado@example.com")));
     }
 
     @Test

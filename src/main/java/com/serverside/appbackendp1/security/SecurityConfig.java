@@ -101,6 +101,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/autores", "/api/libros").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                        .requestMatchers("/api/usuarios/**", "/api/roles/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session
@@ -115,6 +116,11 @@ public class SecurityConfig {
                             response.setHeader("WWW-Authenticate", "Bearer");
                             response.setContentType("application/json;charset=UTF-8");
                             response.getWriter().write("{\"error\":\"Token ausente, no válido o caducado\"}");
+                        })
+                        .accessDeniedHandler((request, response, e) -> {
+                            response.setStatus(403);
+                            response.setContentType("application/json;charset=UTF-8");
+                            response.getWriter().write("{\"error\":\"Requiere rol ADMIN\"}");
                         }));
 
         return http.build();

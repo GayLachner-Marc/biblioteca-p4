@@ -23,7 +23,7 @@ public class UsuarioRestController {
     }
 
     @GetMapping
-    @Operation(summary = "Lista los usuarios sin contraseñas (requiere token)")
+    @Operation(summary = "Lista los usuarios sin contraseñas (solo ADMIN)")
     @Transactional(readOnly = true)
     public List<UsuarioDTO> listar() {
         return usuarioService.listar()
