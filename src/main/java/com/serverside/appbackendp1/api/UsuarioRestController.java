@@ -1,4 +1,7 @@
 package com.serverside.appbackendp1.api;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import com.serverside.appbackendp1.dto.UsuarioDTO;
 import com.serverside.appbackendp1.model.Rol;
 import com.serverside.appbackendp1.model.Usuario;
@@ -9,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 @RestController
+@SecurityRequirement(name = "bearer")
 @RequestMapping("/api/usuarios")
 public class UsuarioRestController {
 
@@ -19,6 +23,7 @@ public class UsuarioRestController {
     }
 
     @GetMapping
+    @Operation(summary = "Lista los usuarios sin contraseñas (solo ADMIN)")
     @Transactional(readOnly = true)
     public List<UsuarioDTO> listar() {
         return usuarioService.listar()

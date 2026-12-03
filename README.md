@@ -49,7 +49,9 @@ com.serverside.appbackendp1
 - Todas las páginas requieren iniciar sesión en `/login` (usuario = email). Contraseñas cifradas con BCrypt.
 - **USER**: puede consultar los listados. **ADMIN**: además puede crear, editar, borrar y marcar préstamos como devueltos (también se ocultan esos botones a quien no es ADMIN).
 - El formulario de usuarios incluye la contraseña; los nuevos usuarios reciben el rol USER. Al editar, dejar la contraseña en blanco la mantiene.
-- Protección CSRF activa (Thymeleaf añade el token en los formularios con `th:action`). Cierre de sesión con el botón *Salir* (POST `/logout`).
+- Sesión sin estado (sin `HttpSession`): al iniciar sesión se firma un JWT (HS256, 1 h, email + roles) que se guarda en la cookie `BIBLIOTECA_JWT` (HttpOnly, SameSite=Lax). Token caducado o manipulado = no autenticado (vuelve a `/login`).
+- Secreto obligatorio en la variable `JWT_SECRET` (al menos 32 bytes; la app no arranca sin él), p. ej. `export JWT_SECRET=$(openssl rand -base64 48)`. En producción con HTTPS, `JWT_COOKIE_SECURE=true`.
+- Protección CSRF activa con token en cookie (Thymeleaf añade el token en los formularios con `th:action`). Cierre de sesión con el botón *Salir* (POST `/logout`), que borra la cookie.
 
 Usuarios de ejemplo (`db/init.sql`), contraseña `Biblioteca2026` para todos:
 
@@ -66,12 +68,13 @@ Usuarios de ejemplo (`db/init.sql`), contraseña `Biblioteca2026` para todos:
 ### Con Docker Compose (recomendado)
 
 ```bash
-# Construir e iniciar los contenedores
+# Construir e iniciar los contenedores (JWT_SECRET es obligatorio)
+export JWT_SECRET=$(openssl rand -base64 48)
 docker compose up -d --build
 
 # Acceder a la aplicación
-# Web: http://localhost:8080
-# Base de datos: localhost:3306
+# Web: http://localhost:8082
+# Base de datos: localhost:3309
 
 # Parar los contenedores
 docker compose down
@@ -82,15 +85,36 @@ docker compose down -v
 
 ### Sin Docker (desarrollo local)
 
-Asegúrate de tener MariaDB ejecutándose en `localhost:3306` con:
+Asegúrate de tener MariaDB ejecutándose en `localhost:3309` (p. ej. `docker compose up -d db`) con:
 - Base de datos: `biblioteca`
 - Usuario: `biblioteca`
 - Contraseña: `biblioteca`
 
 Luego:
 ```bash
-./mvnw spring-boot:run
+JWT_SECRET=$(openssl rand -base64 48) ./mvnw spring-boot:run
 ```
+
+## API REST
+
+| Método y ruta | Acceso | Devuelve |
+|---|---|---|
+| `GET /api/libros`, `GET /api/autores` | público | lista JSON |
+| `POST /api/auth/login` | público | `{"token": "<JWT>", "tipo": "Bearer", "expiraEn": 3600}` (401 si las credenciales no son válidas) |
+| `GET /api/prestamos` | `Authorization: Bearer <token>` | lista JSON; sin token o con token no válido, 401 JSON |
+| `GET /api/usuarios`, `GET /api/roles` | Bearer de un **ADMIN** | lista JSON (sin contraseñas); token de USER, 403 JSON |
+
+URLs para `docker compose up` (puerto 8082; con `./mvnw spring-boot:run` es 8080). Obtener un token y usarlo:
+```bash
+TOKEN=$(curl -s -H 'Content-Type: application/json' \
+  -d '{"email":"andrea.valero@example.com","password":"Biblioteca2026"}' \
+  http://localhost:8082/api/auth/login | sed 's/.*"token":"\([^"]*\)".*/\1/')
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8082/api/usuarios
+```
+
+- **Swagger UI**: http://localhost:8082/swagger-ui.html (OpenAPI en `/v3/api-docs`). Pulsa *Authorize* y pega el token para probar los endpoints protegidos.
+- **Postman**: importa `docs/postman/biblioteca-api.postman_collection.json` y el entorno `docs/postman/biblioteca-local.postman_environment.json` (`baseUrl` = http://localhost:8082, el de docker compose). Ejecuta la colección en orden: el login guarda el JWT en la variable `{{token}}`. Desde terminal:
+  `docker run --rm --network host -v "$(pwd)/docs/postman":/etc/newman postman/newman run biblioteca-api.postman_collection.json -e biblioteca-local.postman_environment.json`
 
 ## Ejecutar Tests
 
@@ -117,7 +141,7 @@ Tests incluidos:
 
 | Variable | Default | Descripción |
 |----------|---------|-------------|
-| `SPRING_DATASOURCE_URL` | `jdbc:mariadb://localhost:3306/biblioteca` | URL de conexión a MariaDB |
+| `SPRING_DATASOURCE_URL` | `jdbc:mariadb://localhost:3309/biblioteca` | URL de conexión a MariaDB |
 | `SPRING_DATASOURCE_USERNAME` | `biblioteca` | Usuario de base de datos |
 | `SPRING_DATASOURCE_PASSWORD` | `biblioteca` | Contraseña de base de datos |
 | `SPRING_JPA_HIBERNATE_DDL_AUTO` | `validate` | Estrategia de DDL (validate, create, update) |
