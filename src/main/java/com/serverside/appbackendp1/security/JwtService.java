@@ -26,7 +26,7 @@ import java.util.List;
 public class JwtService {
 
     public static final String COOKIE = "BIBLIOTECA_JWT";
-    static final Duration DURACION = Duration.ofHours(1);
+    public static final Duration DURACION = Duration.ofHours(1);
 
     private final JwtEncoder encoder;
     private final JwtDecoder decoder;
@@ -55,9 +55,18 @@ public class JwtService {
                 .getTokenValue();
     }
 
-    public ResponseCookie cookie(Authentication auth) {
+    public String token(Authentication auth) {
         List<String> roles = auth.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList();
-        return ResponseCookie.from(COOKIE, firmar(auth.getName(), roles, Instant.now()))
+        return firmar(auth.getName(), roles, Instant.now());
+    }
+
+    /** Mismo decodificador (firma + caducidad) para la API con cabecera Authorization: Bearer. */
+    public JwtDecoder decoder() {
+        return decoder;
+    }
+
+    public ResponseCookie cookie(Authentication auth) {
+        return ResponseCookie.from(COOKIE, token(auth))
                 .httpOnly(true).secure(cookieSegura).sameSite("Lax").path("/").maxAge(DURACION).build();
     }
 

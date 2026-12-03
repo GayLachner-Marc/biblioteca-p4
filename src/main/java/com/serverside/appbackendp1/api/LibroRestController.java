@@ -1,6 +1,8 @@
 
 package com.serverside.appbackendp1.api;
 
+import io.swagger.v3.oas.annotations.Operation;
+
 import com.serverside.appbackendp1.dto.AutorDTO;
 import com.serverside.appbackendp1.dto.LibroDTO;
 import com.serverside.appbackendp1.model.Libro;
@@ -22,6 +24,7 @@ public class LibroRestController {
     }
 
     @GetMapping
+    @Operation(summary = "Lista los libros (público)")
     public List<LibroDTO> listarLibros() {
 
         List<Libro> libros = libroService.listar();

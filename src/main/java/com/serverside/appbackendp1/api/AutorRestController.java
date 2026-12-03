@@ -1,5 +1,7 @@
 package com.serverside.appbackendp1.api;
 
+import io.swagger.v3.oas.annotations.Operation;
+
 import com.serverside.appbackendp1.dto.AutorDTO;
 import com.serverside.appbackendp1.model.Autor;
 import com.serverside.appbackendp1.repository.AutorRepository;
@@ -21,6 +23,7 @@ public class AutorRestController {
     }
 
     @GetMapping
+    @Operation(summary = "Lista los autores (público)")
     @Transactional(readOnly = true)
     public List<AutorDTO> listarAutores() {
 
